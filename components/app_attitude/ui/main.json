@@ -1,0 +1,24 @@
+{
+  "screen": "attitude",
+  "w": 480,
+  "h": 480,
+  "screen_bg": "#000000",
+  "objects": [
+    {
+      "type": "image",
+      "parent": -1,
+      "name": "instrument",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 480,
+      "image": "instrument_placeholder.png",
+      "codec": "lossless",
+      "bind": "instrument",
+      "events": [
+        { "event": "click", "action": "call", "target_name": "face_input", "arg": 0 },
+        { "event": "long", "action": "call", "target_name": "face_input", "arg": 1 }
+      ]
+    }
+  ]
+}
