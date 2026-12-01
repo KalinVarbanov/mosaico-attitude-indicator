@@ -12,8 +12,9 @@ CORNER_R = 60          # Physical panel corner radius (native pixels).
 SUPERSAMPLE = 4
 
 SHOTS = [
-    "standard_level", "standard_right_turn", "standard_startup",
-    "night_level", "night_left_climb", "night_steep_bank",
+    "vintage_day", "vintage_night", "coldwar_day", "coldwar_night", "coldwar_new_flag",
+    "soviet_day", "soviet_night", "modern_day", "modern_night", "glass_day", "glass_night",
+    "hud_day", "hud_night", "settings_coldwar", "settings_vintage_night",
 ]
 
 
@@ -57,20 +58,22 @@ def cover(shots: dict, out: Path, regular: str, bold: str) -> None:
     gd.ellipse((-200, 300, 800, 1300), fill=(58, 134, 200, 50))
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
 
-    # Night device behind, standard device in front.
-    img.alpha_composite(device(shots["night_left_climb"], 0.92), (1320, 150))
-    img.alpha_composite(device(shots["standard_right_turn"], 0.98), (1010, 330))
+    # Three styles fanned out: Soviet night behind, Cold War, Vintage in front.
+    img.alpha_composite(device(shots["soviet_night"], 0.78), (1390, 70))
+    img.alpha_composite(device(shots["coldwar_day"], 0.84), (1180, 380))
+    img.alpha_composite(device(shots["vintage_day"], 0.90), (880, 200))
 
     d = ImageDraw.Draw(img)
     d.text((120, 290), "Attitude", font=ImageFont.truetype(bold, 120), fill=(242, 226, 179))
     d.text((120, 420), "Indicator", font=ImageFont.truetype(bold, 120), fill=(242, 226, 179))
-    d.text((124, 590), "A classic artificial horizon",
+    d.text((124, 590), "Six real instrument styles",
            font=ImageFont.truetype(regular, 44), fill=(200, 204, 210))
     d.text((124, 646), "for ESP-Mosaico",
            font=ImageFont.truetype(regular, 44), fill=(200, 204, 210))
     small = ImageFont.truetype(regular, 30)
-    d.text((124, 740), "Gyro + accelerometer fusion  ·  slip ball", font=small, fill=(140, 146, 154))
-    d.text((124, 784), "Standard and night themes", font=small, fill=(140, 146, 154))
+    d.text((124, 740), "Vintage · Cold War · Soviet", font=small, fill=(140, 146, 154))
+    d.text((124, 784), "Modern · Glass · HUD", font=small, fill=(140, 146, 154))
+    d.text((124, 828), "Day and night · new or used finish", font=small, fill=(140, 146, 154))
     img.convert("RGB").save(out, quality=92)
 
 
@@ -92,7 +95,7 @@ def main() -> None:
         shots[name] = screenshot(ppm_dir / f"{name}.ppm")
         shots[name].save(out_dir / f"{name}.png")
     cover(shots, out_dir / "cover.jpg", regular, bold)
-    icon(shots["standard_level"], out_dir / "icon_64.png")
+    icon(shots["coldwar_day"], out_dir / "icon_64.png")
     for path in sorted(out_dir.iterdir()):
         print(path)
 

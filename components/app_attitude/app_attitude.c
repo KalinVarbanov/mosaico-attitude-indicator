@@ -51,6 +51,9 @@ struct app_attitude {
     void *timer;
     attitude_view_t view;       /* What the canvas renders; touched only on the UI task. */
     bool need_full_repaint;
+    bool pointer_down;
+    int32_t press_x;            /* Where the current or last touch started. */
+    int32_t press_y;
     bool bank_warned;
     uint32_t frames;
     esp_gsp_err_t last_error;
@@ -108,6 +111,35 @@ static void haptic(struct app_attitude *state, app_attitude_haptic_t pattern)
     }
 }
 
+static app_attitude_settings_t current_settings(const struct app_attitude *state)
+{
+    return (app_attitude_settings_t) {
+        .style = (app_attitude_style_t)state->view.style,
+        .night = state->view.night,
+        .worn = state->view.worn,
+    };
+}
+
+static void save_settings(struct app_attitude *state)
+{
+    if (state->hooks.save_settings) {
+        const app_attitude_settings_t s = current_settings(state);
+        state->hooks.save_settings(&s, state->hooks.ctx);
+    }
+}
+
+static void prepare_layers(struct app_attitude *state)
+{
+    const uint32_t us = attitude_render_prepare(&state->view);
+#ifdef ESP_PLATFORM
+    ESP_LOGI(TAG, "style %d %s %s: layers built in %u ms", (int)state->view.style,
+             state->view.night ? "night" : "day", state->view.worn ? "used" : "new",
+             (unsigned)(us / 1000u));
+#else
+    (void)us;
+#endif
+}
+
 static void draw_instrument(const esp_gsp_canvas_surface_t *surface, void *ctx)
 {
 #ifdef ESP_PLATFORM
@@ -139,7 +171,7 @@ static void log_performance(struct app_attitude *state)
     uint32_t layer[ATTITUDE_RENDER_PROFILE_N];
     attitude_render_profile_take(layer);
     ESP_LOGD(TAG, "%.1f frames/s, draw %.1f ms/frame, %u kpx/frame, %u regions; "
-             "base %.1f ladder %.1f pointer %.1f overlay %.1f ball+flag %.1f ms",
+             "base %.1f ladder %.1f marks %.1f overlay %.1f moving %.1f ms",
              (double)state->perf_frames * 1e6 / (double)span,
              (double)state->perf_draw_us / 1000.0 / frames,
              (unsigned)(state->perf_pixels / frames / 1000u),
@@ -155,6 +187,7 @@ static void log_performance(struct app_attitude *state)
     (void)state;
 #endif
 }
+
 
 static void frame_tick(esp_gsp_handle_t ui, void *ctx)
 {
@@ -175,6 +208,15 @@ static void frame_tick(esp_gsp_handle_t ui, void *ctx)
     }
 
     attitude_view_t *v = &state->view;
+    if (v->settings) {
+        /* The placard is static: repaint only after an input changed it. */
+        if (state->need_full_repaint) {
+            remember_error(state, esp_gsp_canvas_invalidate(ui, GSP_ATTITUDE_BIND_INSTRUMENT));
+            state->need_full_repaint = false;
+            ++state->frames;
+        }
+        return;
+    }
     const bool flag = !out.erected;
     const bool changed = fabsf(out.roll_deg - v->roll_deg) > REDRAW_ROLL_DEG ||
                          fabsf(out.pitch_deg - v->pitch_deg) > REDRAW_PITCH_DEG ||
@@ -192,7 +234,7 @@ static void frame_tick(esp_gsp_handle_t ui, void *ctx)
     } else {
         /* Only the round face moves: repaint horizontal bands that hug it. */
         gsp_rect_t bands[ATTITUDE_RENDER_MAX_BANDS];
-        const size_t count = attitude_render_dirty_bands(bands, ATTITUDE_RENDER_MAX_BANDS);
+        const size_t count = attitude_render_dirty_bands(v, bands, ATTITUDE_RENDER_MAX_BANDS);
         err = ESP_GSP_OK;
         for (size_t i = 0; i < count && err == ESP_GSP_OK; ++i) {
             err = esp_gsp_canvas_invalidate_dirty(ui, GSP_ATTITUDE_BIND_INSTRUMENT, bands[i]);
@@ -208,6 +250,40 @@ static void frame_tick(esp_gsp_handle_t ui, void *ctx)
     }
 }
 
+static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, void *ctx)
+{
+    (void)ui;
+    struct app_attitude *state = ctx;
+    if (pressed && !state->pointer_down) {
+        state->press_x = x;
+        state->press_y = y;
+    }
+    state->pointer_down = pressed;
+}
+
+static void on_setup_tap(struct app_attitude *state, attitude_hit_t hit)
+{
+    attitude_view_t *v = &state->view;
+    if (hit >= ATTITUDE_HIT_STYLE_FIRST && hit <= ATTITUDE_HIT_STYLE_LAST) {
+        v->style = (attitude_style_t)(hit - ATTITUDE_HIT_STYLE_FIRST);
+    } else if (hit == ATTITUDE_HIT_DAY_NIGHT) {
+        v->night = !v->night;
+    } else if (hit == ATTITUDE_HIT_WEAR) {
+        v->worn = !v->worn;
+    } else if (hit == ATTITUDE_HIT_LEVEL) {
+        app_attitude_request_level(state);
+        return;     /* The level haptic confirms it. */
+    } else if (hit == ATTITUDE_HIT_EXIT) {
+        v->settings = false;
+        save_settings(state);
+        prepare_layers(state);
+    } else {
+        return;
+    }
+    haptic(state, APP_ATTITUDE_HAPTIC_CLICK);
+    state->need_full_repaint = true;
+}
+
 static void on_event(esp_gsp_handle_t ui, const esp_gsp_event_t *event, void *ctx)
 {
     (void)ui;
@@ -217,12 +293,27 @@ static void on_event(esp_gsp_handle_t ui, const esp_gsp_event_t *event, void *ct
     }
     if (event->arg == INPUT_ARG_LONG_PRESS) {
         app_attitude_request_level(state);
-    } else if (event->arg == INPUT_ARG_TAP) {
-        state->view.theme = (attitude_theme_t)((state->view.theme + 1) % ATTITUDE_THEME_COUNT);
+        return;
+    }
+    if (event->arg != INPUT_ARG_TAP) {
+        return;
+    }
+    attitude_view_t *v = &state->view;
+    const attitude_hit_t hit = attitude_render_hit(v, (int)state->press_x, (int)state->press_y);
+    if (v->settings) {
+        on_setup_tap(state, hit);
+    } else if (hit == ATTITUDE_HIT_MENU) {
+        v->settings = true;
+        haptic(state, APP_ATTITUDE_HAPTIC_CLICK);
+        state->need_full_repaint = true;
+    } else if (hit == ATTITUDE_HIT_FACE) {
+        /* Tapping the face still switches day and night. */
+        v->night = !v->night;
+        save_settings(state);
+        prepare_layers(state);
         state->need_full_repaint = true;
     }
 }
-
 esp_gsp_err_t app_attitude_create(esp_gsp_handle_t ui, const app_attitude_hooks_t *hooks,
                                   app_attitude_handle_t *out_handle)
 {
@@ -245,13 +336,27 @@ esp_gsp_err_t app_attitude_create(esp_gsp_handle_t ui, const app_attitude_hooks_
     attitude_filter_output_t initial;
     attitude_filter_output(&state->filter, &initial);
     publish(state, &initial);
+    app_attitude_settings_t saved = {
+        .style = APP_ATTITUDE_STYLE_VINTAGE,
+        .night = false,
+        .worn = true,
+    };
+    if (state->hooks.load_settings && state->hooks.load_settings(&saved, state->hooks.ctx)) {
+        if ((unsigned)saved.style >= (unsigned)APP_ATTITUDE_STYLE_COUNT) {
+            saved.style = APP_ATTITUDE_STYLE_VINTAGE;
+        }
+    }
     state->view = (attitude_view_t) {
         .roll_deg = initial.roll_deg,
         .pitch_deg = initial.pitch_deg,
         .gyro_flag = true,
-        .theme = ATTITUDE_THEME_STANDARD,
+        .style = (attitude_style_t)saved.style,
+        .night = saved.night,
+        .worn = saved.worn,
     };
     state->need_full_repaint = true;
+    /* Build the cached layers before the canvas can draw (no render-task race). */
+    prepare_layers(state);
 
     esp_gsp_err_t err = esp_gsp_canvas_set_draw_cb(ui, GSP_ATTITUDE_BIND_INSTRUMENT, draw_instrument, state);
     if (err == ESP_GSP_OK) {
@@ -263,7 +368,12 @@ esp_gsp_err_t app_attitude_create(esp_gsp_handle_t ui, const app_attitude_hooks_
     if (err == ESP_GSP_OK) {
         err = esp_gsp_on_event(ui, on_event, state);
     }
+    if (err == ESP_GSP_OK) {
+        err = esp_gsp_set_pointer_observer(ui, on_pointer, state);
+    }
     if (err != ESP_GSP_OK) {
+        (void)esp_gsp_set_pointer_observer(ui, NULL, NULL);
+        (void)esp_gsp_on_event(ui, NULL, NULL);
         if (state->timer) {
             (void)esp_gsp_timer_delete(ui, state->timer);
         }
@@ -315,8 +425,9 @@ esp_gsp_err_t app_attitude_read(app_attitude_handle_t handle, app_attitude_snaps
         .pitch_deg = pub.pitch_deg,
         .slip = pub.slip,
         .erected = pub.erected,
-        .theme = handle->view.theme == ATTITUDE_THEME_NIGHT ? APP_ATTITUDE_THEME_NIGHT
-                 : APP_ATTITUDE_THEME_STANDARD,
+        .theme = handle->view.night ? APP_ATTITUDE_THEME_NIGHT : APP_ATTITUDE_THEME_STANDARD,
+        .settings = current_settings(handle),
+        .setup_open = handle->view.settings,
         .frames = handle->frames,
         .last_error = handle->last_error,
     };
@@ -332,7 +443,10 @@ esp_gsp_err_t app_attitude_destroy(app_attitude_handle_t *handle)
     if (!state) {
         return ESP_GSP_OK;
     }
-    esp_gsp_err_t err = esp_gsp_on_event(state->ui, NULL, NULL);
+    esp_gsp_err_t err = esp_gsp_set_pointer_observer(state->ui, NULL, NULL);
+    if (err == ESP_GSP_OK) {
+        err = esp_gsp_on_event(state->ui, NULL, NULL);
+    }
     if (err == ESP_GSP_OK && state->timer) {
         err = esp_gsp_timer_delete(state->ui, state->timer);
         if (err == ESP_GSP_OK) {

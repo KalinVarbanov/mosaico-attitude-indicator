@@ -115,7 +115,8 @@ static void haptic(app_attitude_haptic_t pattern, void *ctx)
 {
     (void)ctx;
     fprintf(stderr, "attitude_backend: haptic %s at t=%.1fs\n",
-            pattern == APP_ATTITUDE_HAPTIC_BANK_WARNING ? "bank-warning" : "level-set",
+            pattern == APP_ATTITUDE_HAPTIC_BANK_WARNING ? "bank-warning"
+            : (pattern == APP_ATTITUDE_HAPTIC_CLICK ? "click" : "level-set"),
             (double)backend.time_s);
 }
 
@@ -144,9 +145,10 @@ void gsp_bridge_app_deinit(esp_gsp_handle_t ui)
     if (app_attitude_read(backend.controller, &snap) == ESP_GSP_OK) {
         fprintf(stderr,
                 "attitude_backend: t=%.1fs roll=%.1f pitch=%.1f slip=%.2f erected=%d "
-                "theme=%d frames=%u last_error=%d\n",
+                "theme=%d style=%d worn=%d setup=%d frames=%u last_error=%d\n",
                 (double)backend.time_s, (double)snap.roll_deg, (double)snap.pitch_deg,
-                (double)snap.slip, snap.erected, (int)snap.theme, (unsigned)snap.frames,
+                (double)snap.slip, snap.erected, (int)snap.theme, (int)snap.settings.style,
+                snap.settings.worn, snap.setup_open, (unsigned)snap.frames,
                 (int)snap.last_error);
     }
     const esp_gsp_err_t err = app_attitude_destroy(&backend.controller);

@@ -14,11 +14,69 @@
 
 static const char *TAG = "attitude";
 
+/* The instrument's own NVS namespace; never touches Vibe Mode settings. */
+#define SETTINGS_NAMESPACE  "attitude"
+#define SETTINGS_KEY        "setup"
+#define SETTINGS_VERSION    1
+
+typedef struct {
+    uint8_t version;
+    uint8_t style;
+    uint8_t night;
+    uint8_t worn;
+} stored_settings_t;
+
 /* The composition root retains owned handles, never controller internals. */
 static struct {
     esp_gsp_handle_t ui;
     app_attitude_handle_t controller;
 } application;
+
+static bool settings_load(app_attitude_settings_t *out, void *ctx)
+{
+    (void)ctx;
+    nvs_handle_t nvs;
+    if (nvs_open(SETTINGS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
+        return false;
+    }
+    stored_settings_t stored = { 0 };
+    size_t size = sizeof(stored);
+    const esp_err_t err = nvs_get_blob(nvs, SETTINGS_KEY, &stored, &size);
+    nvs_close(nvs);
+    if (err != ESP_OK || size != sizeof(stored) || stored.version != SETTINGS_VERSION ||
+            stored.style >= APP_ATTITUDE_STYLE_COUNT) {
+        return false;
+    }
+    *out = (app_attitude_settings_t) {
+        .style = (app_attitude_style_t)stored.style,
+        .night = stored.night != 0,
+        .worn = stored.worn != 0,
+    };
+    return true;
+}
+
+static void settings_save(const app_attitude_settings_t *settings, void *ctx)
+{
+    (void)ctx;
+    const stored_settings_t stored = {
+        .version = SETTINGS_VERSION,
+        .style = (uint8_t)settings->style,
+        .night = settings->night ? 1u : 0u,
+        .worn = settings->worn ? 1u : 0u,
+    };
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(SETTINGS_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err == ESP_OK) {
+        err = nvs_set_blob(nvs, SETTINGS_KEY, &stored, sizeof(stored));
+        if (err == ESP_OK) {
+            err = nvs_commit(nvs);
+        }
+        nvs_close(nvs);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Settings not saved (%s)", esp_err_to_name(err));
+    }
+}
 
 void app_main(void)
 {
@@ -57,7 +115,11 @@ void app_main(void)
     ESP_ERROR_CHECK(iris_screen_mirror_init());
     ESP_ERROR_CHECK(esp_gsp_esp_lcd_start(&config, &display, &application.ui));
     ESP_ERROR_CHECK(iris_screen_mirror_attach(application.ui));
-    const app_attitude_hooks_t hooks = { .haptic = app_motion_haptic };
+    const app_attitude_hooks_t hooks = {
+        .haptic = app_motion_haptic,
+        .load_settings = settings_load,
+        .save_settings = settings_save,
+    };
     ESP_ERROR_CHECK(app_attitude_create(application.ui, &hooks, &application.controller));
     const esp_err_t motion_err = app_motion_start(application.controller);
     if (motion_err != ESP_OK) {

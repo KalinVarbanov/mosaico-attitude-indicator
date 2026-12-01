@@ -1,28 +1,46 @@
 # Attitude Indicator for ESP-Mosaico
 
-A classic aircraft attitude indicator (artificial horizon) for the
+An aircraft attitude indicator (artificial horizon) for the
 [ESP-Mosaico](https://mosaico.ai) board. It fuses the onboard BMI270 gyroscope
-and accelerometer, draws a realistic instrument on the 480×480 display and
-offers a Standard (day) and a Night theme.
+and accelerometer and draws a realistic instrument on the 480×480 display in
+six instrument styles, each with day and night lighting and, for the analog
+ones, a new or a used finish.
 
 ![Cover](release/images/cover.jpg)
 
-| Standard | Startup (GYRO flag) | Night | Night, steep bank |
-| --- | --- | --- | --- |
-| ![](release/images/standard_right_turn.png) | ![](release/images/standard_startup.png) | ![](release/images/night_left_climb.png) | ![](release/images/night_steep_bank.png) |
+| Vintage | Cold War | Soviet |
+| --- | --- | --- |
+| ![](release/images/vintage_day.png) | ![](release/images/coldwar_day.png) | ![](release/images/soviet_day.png) |
+| **Modern** | **Glass** | **HUD** |
+| ![](release/images/modern_day.png) | ![](release/images/glass_day.png) | ![](release/images/hud_night.png) |
 
 > For entertainment, education and demonstration only. Not for navigation or
 > any real flight use.
 
+## Styles
+
+| Style | Inspired by | Night lighting |
+| --- | --- | --- |
+| **VINTAGE** | 1940s black bakelite instruments, CLIMB/DIVE card, knurled bezel, slotted screws | Green radium glow |
+| **COLD WAR** | Military jet attitude spheres: square case on a grey panel, glide-slope dots, striped OFF flag, PULL TO CAGE knob | Red flood lighting |
+| **SOVIET** | Soviet cockpits: turquoise panel, Cyrillic markings (КРЕН, КАБР., ПИК.). Soviet convention: the horizon only pitches and the aircraft silhouette banks | Green luminous paint |
+| **MODERN** | Western standby instruments: clean, orange aircraft on a stand | Dimmed |
+| **GLASS** | EFIS primary flight display with digital roll and pitch readouts | Dark mode |
+| **HUD** | Head-up display symbology with a flight-path marker | Dim green |
+
+The analog styles have a NEW or USED finish: worn paint at the edges with bare
+metal, mottling, scratches, and dust on the cover glass.
+
 ## Features
 
-- Sky/ground card with a pitch ladder from −90° to +90°; lines widen with angle.
-- Bank scale with 10°, 20°, 30° and 60° marks and early-warning triangles at 45°.
+- Sky/ground card with a pitch ladder; each style has its own ladder.
+- Bank scale with early-warning triangles at 45° (style dependent).
 - Inclinometer (slip/skid ball) with damped, liquid-like motion.
-- Red **GYRO** flag at power-up until the horizon has erected, like a real
+- Warning flag at power-up until the horizon has erected, like a real
   vacuum gyro.
 - Vibration pulse when the bank passes 45°.
-- Standard and Night themes; tap the screen to switch.
+- INSTRUMENT SETUP placard opened with the knob in the bottom right corner;
+  the choice of style, lighting and finish is remembered across restarts.
 - Level calibration: hold the AI button (or long-press the screen) in any
   mounting position.
 
@@ -35,16 +53,17 @@ screen plane banks the aircraft.
 
 | Input | Action |
 | --- | --- |
-| Tap the screen | Switch Standard / Night theme |
+| Tap the knob in the bottom right corner (MENU on GLASS and HUD) | Open INSTRUMENT SETUP: style, DAY/NIGHT, NEW/USED, SET LEVEL; PUSH TO EXIT closes it |
+| Tap anywhere else on the instrument | Switch day / night |
 | Hold the AI button, or long-press the screen | Set the current attitude as level (double vibration) |
 
 ## Install a release
 
-Download `release/attitude-1.0.0.irisfw` and install it from an
+Download `release/attitude-2.0.0.irisfw` and install it from an
 [esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) workspace:
 
 ```sh
-python mosaico.py iris system-update --bundle path/to/attitude-1.0.0.irisfw
+python mosaico.py iris system-update --bundle path/to/attitude-2.0.0.irisfw
 ```
 
 Requires ESP-Mosaico (ESP32-S31) with Vibe Mode 0.2 or later.
@@ -73,7 +92,7 @@ On Windows the simulator needs a host C compiler (MSYS2 MinGW64 gcc) and
 
 | Path | Purpose |
 | --- | --- |
-| `components/app_attitude/` | Portable instrument: sensor fusion, renderer, controller; shared by device and simulator ([details](components/app_attitude/README.md)) |
+| `components/app_attitude/` | Portable instrument: sensor fusion, renderer, styles, setup placard, controller; shared by device and simulator ([details](components/app_attitude/README.md)) |
 | `components/app_attitude/host/` | PC simulator adapter with a scripted flight profile |
 | `components/app_motion/` | Device adapter: BMI270 sampling, gyro bias calibration, AI button, vibration motor |
 | `components/app_display/` | BSP display and touch setup for GSP |
@@ -88,9 +107,10 @@ On Windows the simulator needs a host C compiler (MSYS2 MinGW64 gcc) and
   slowly erects toward the accelerometer only near 1 g, so the horizon behaves
   like a mechanical gyro with an erection mechanism.
 - **Rendering:** the whole instrument is drawn into one GSP Canvas with
-  anti-aliased primitives and a vector stencil font. Static parts are cached per
-  theme, the card uses fixed-point run fills and only the round face is
-  repainted, at about 12 ms per frame on the device.
+  anti-aliased primitives and a vector stencil font. Everything static,
+  including the procedural wear, is baked once per style into PSRAM; each frame
+  draws only the card (fixed-point run fills), the ladder and the moving parts
+  inside the face.
 
 ## License
 

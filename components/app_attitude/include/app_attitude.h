@@ -18,13 +18,35 @@ typedef enum {
 } app_attitude_theme_t;
 
 typedef enum {
+    APP_ATTITUDE_STYLE_VINTAGE = 0,     /**< 1940s bakelite, radium paint. */
+    APP_ATTITUDE_STYLE_COLD_WAR,        /**< Military jet sphere instrument. */
+    APP_ATTITUDE_STYLE_SOVIET,          /**< Soviet convention: the aircraft symbol banks. */
+    APP_ATTITUDE_STYLE_MODERN,          /**< Western standby instrument. */
+    APP_ATTITUDE_STYLE_GLASS,           /**< EFIS primary flight display. */
+    APP_ATTITUDE_STYLE_HUD,             /**< Head-up display symbology. */
+    APP_ATTITUDE_STYLE_COUNT,
+} app_attitude_style_t;
+
+/** User choices made on the INSTRUMENT SETUP placard. */
+typedef struct {
+    app_attitude_style_t style;
+    bool night;
+    bool worn;          /**< USED finish; ignored by GLASS and HUD. */
+} app_attitude_settings_t;
+
+typedef enum {
     APP_ATTITUDE_HAPTIC_BANK_WARNING = 0,   /**< Bank passed 45 degrees. */
     APP_ATTITUDE_HAPTIC_LEVEL_SET,          /**< Level reference captured. */
+    APP_ATTITUDE_HAPTIC_CLICK,              /**< A control was operated. */
 } app_attitude_haptic_t;
 
-/** Optional platform hooks, called on the UI (render) task. They must not block. */
+/** Optional platform hooks, called on the UI (render) task. Any may be NULL.
+ *  haptic must not block; save_settings runs only on user actions. */
 typedef struct {
     void (*haptic)(app_attitude_haptic_t pattern, void *ctx);
+    /** Fill out with stored settings; return false when none are stored. */
+    bool (*load_settings)(app_attitude_settings_t *out, void *ctx);
+    void (*save_settings)(const app_attitude_settings_t *settings, void *ctx);
     void *ctx;
 } app_attitude_hooks_t;
 
@@ -42,6 +64,8 @@ typedef struct {
     float slip;
     bool erected;
     app_attitude_theme_t theme;
+    app_attitude_settings_t settings;
+    bool setup_open;            /**< INSTRUMENT SETUP placard shown. */
     uint32_t frames;            /**< Canvas repaints requested. */
     esp_gsp_err_t last_error;
 } app_attitude_snapshot_t;

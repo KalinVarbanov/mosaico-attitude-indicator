@@ -15,13 +15,31 @@ typedef struct {
     attitude_view_t view;
 } shot_t;
 
+#define V(roll, pitch, slip, flag, style, night, worn, settings) \
+    { roll, pitch, slip, flag, ATTITUDE_STYLE_##style, night, worn, settings }
+
 static const shot_t shots[] = {
-    { "standard_level", { 0.0f, 2.0f, 0.0f, false, ATTITUDE_THEME_STANDARD } },
-    { "standard_right_turn", { 25.0f, 5.0f, 0.25f, false, ATTITUDE_THEME_STANDARD } },
-    { "standard_startup", { 18.0f, -7.0f, 0.0f, true, ATTITUDE_THEME_STANDARD } },
-    { "night_level", { 0.0f, 2.0f, 0.0f, false, ATTITUDE_THEME_NIGHT } },
-    { "night_left_climb", { -30.0f, 12.0f, -0.35f, false, ATTITUDE_THEME_NIGHT } },
-    { "night_steep_bank", { 52.0f, -4.0f, 0.6f, false, ATTITUDE_THEME_NIGHT } },
+    { "vintage_day", V(18.0f, 6.0f, 0.3f, false, VINTAGE, false, true, false) },
+    { "vintage_night", V(-22.0f, 4.0f, -0.2f, false, VINTAGE, true, true, false) },
+    { "vintage_new", V(18.0f, 6.0f, 0.3f, false, VINTAGE, false, false, false) },
+    { "coldwar_day", V(25.0f, 5.0f, 0.25f, false, COLD_WAR, false, true, false) },
+    { "coldwar_night", V(-30.0f, 8.0f, -0.3f, false, COLD_WAR, true, true, false) },
+    { "coldwar_new_flag", V(18.0f, -7.0f, 0.0f, true, COLD_WAR, false, false, false) },
+    { "soviet_day", V(20.0f, 6.0f, 0.2f, false, SOVIET, false, true, false) },
+    { "soviet_night", V(-25.0f, -5.0f, -0.3f, false, SOVIET, true, true, false) },
+    { "modern_day", V(15.0f, 4.0f, 0.15f, false, MODERN, false, false, false) },
+    { "modern_night", V(-20.0f, 6.0f, -0.2f, false, MODERN, true, false, false) },
+    { "modern_used_flag", V(10.0f, -3.0f, 0.0f, true, MODERN, false, true, false) },
+    { "glass_day", V(18.0f, 6.0f, 0.3f, false, GLASS, false, false, false) },
+    { "glass_night", V(-32.0f, -8.0f, -0.4f, false, GLASS, true, false, false) },
+    { "glass_flag", V(5.0f, 2.0f, 0.0f, true, GLASS, false, false, false) },
+    { "hud_day", V(18.0f, 6.0f, 0.3f, false, HUD, false, false, false) },
+    { "hud_night", V(-30.0f, 12.0f, 0.0f, false, HUD, true, false, false) },
+    { "settings_coldwar", V(0.0f, 0.0f, 0.0f, false, COLD_WAR, false, true, true) },
+    { "settings_vintage_night", V(0.0f, 0.0f, 0.0f, false, VINTAGE, true, true, true) },
+    { "settings_soviet", V(0.0f, 0.0f, 0.0f, false, SOVIET, false, false, true) },
+    { "settings_glass", V(0.0f, 0.0f, 0.0f, false, GLASS, false, false, true) },
+    { "settings_hud", V(0.0f, 0.0f, 0.0f, false, HUD, true, false, true) },
 };
 
 static int write_ppm(const char *path, const uint16_t *px)

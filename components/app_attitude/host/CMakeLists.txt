@@ -21,7 +21,8 @@ endif()
 
 add_subdirectory("${ESP_GSP_COMPONENT_DIR}/tools/sim_bridge" sim_bridge)
 gsp_add_backend(attitude_backend
-    SOURCES ../app_attitude.c ../attitude_filter.c ../attitude_render.c platform_pc.c
+    SOURCES ../app_attitude.c ../attitude_filter.c ../attitude_render.c ../attitude_draw.c
+        ../attitude_style.c ../attitude_settings.c platform_pc.c
     INCLUDE_DIRECTORIES ../include ..
     SCENES ../ui/main.json)
 if(NOT MSVC)

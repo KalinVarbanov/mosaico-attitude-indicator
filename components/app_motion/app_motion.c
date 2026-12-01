@@ -161,6 +161,8 @@ static void motor_task(void *arg)
         }
         if (pattern == APP_ATTITUDE_HAPTIC_BANK_WARNING) {
             motor_pulse(90, 160);
+        } else if (pattern == APP_ATTITUDE_HAPTIC_CLICK) {
+            motor_pulse(60, 22);
         } else {
             motor_pulse(70, 60);
             vTaskDelay(pdMS_TO_TICKS(90));
