@@ -59,12 +59,19 @@ screen plane banks the aircraft.
 
 ## Install a release
 
-Download `release/attitude-2.0.0.irisfw` and install it from an
-[esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) workspace:
+Clone this repository into the `projects/` folder of an
+[esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) workspace
+(see "Build from source" below) and run the install **from the project folder**,
+with the board connected:
 
 ```sh
-python mosaico.py iris system-update --bundle path/to/attitude-2.0.0.irisfw
+cd projects/attitude
+python ../../mosaico.py iris system-update --bundle release/attitude-2.0.0.irisfw
 ```
+
+With `--bundle`, `mosaico.py` takes the project from the current folder and does
+not accept `--project`, so the same command fails from the workspace root when
+the workspace holds more than one project.
 
 Requires ESP-Mosaico (ESP32-S31) with Vibe Mode 0.2 or later.
 
